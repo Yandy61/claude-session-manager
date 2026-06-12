@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { CLAUDE_DIR, PROJECTS_DIR, TRASH_DIR, sessionFile } from './store.js';
-import { parseConversation } from './parser.js';
+import { parseConversation, isSystemText } from './parser.js';
 
 // session 关联的所有磁盘路径（相对 ~/.claude），存在才返回
 function relatedPaths(proj, id) {
@@ -191,6 +191,10 @@ export async function exportMarkdown(proj, id) {
 
   for (const msg of messages) {
     if (msg.role === 'system' || msg.sidechain || msg.meta) continue;
+    // 跳过命令调用 / caveat 等系统性用户消息
+    if (msg.role === 'user' && msg.blocks.every((b) => b.type !== 'text' || isSystemText(b.text))) {
+      continue;
+    }
     const heading = msg.role === 'user' ? '## 🧑 User' : '## 🤖 Assistant';
     const ts = msg.timestamp ? ` · ${msg.timestamp}` : '';
     let body = '';

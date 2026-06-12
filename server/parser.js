@@ -48,7 +48,7 @@ export function isRealUserMessage(rec) {
 }
 
 // 命令调用、caveat 等系统性文本不算用户消息
-function isSystemText(text) {
+export function isSystemText(text) {
   const t = text.trimStart();
   return (
     t.startsWith('<local-command-caveat>') ||
