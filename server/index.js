@@ -25,6 +25,7 @@ import {
   exportMarkdown,
 } from './operations.js';
 import { search } from './search.js';
+import { getNote, getAllNotes, setNote } from './notes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 13456;
@@ -51,8 +52,24 @@ const wrap = (fn) => (req, res) =>
   });
 
 app.get('/api/projects', (req, res) => {
-  res.json(listProjects(req.query.sort));
+  const projects = listProjects(req.query.sort);
+  const notes = getAllNotes();
+  for (const p of projects) {
+    for (const s of p.sessions) {
+      s.note = notes[`${p.dirName}/${s.id}`] || '';
+    }
+  }
+  res.json(projects);
 });
+
+app.put(
+  '/api/sessions/:proj/:id/note',
+  validate,
+  wrap(async (req, res) => {
+    const note = setNote(req.params.proj, req.params.id, req.body?.note);
+    res.json({ note });
+  })
+);
 
 app.get(
   '/api/sessions/:proj/:id',
@@ -62,7 +79,7 @@ app.get(
     const file = sessionFile(proj, id);
     if (!fs.existsSync(file)) return res.status(404).json({ error: 'session 不存在' });
     const conv = await parseConversation(file);
-    res.json({ ...conv, summary: getSummary(proj, id) });
+    res.json({ ...conv, summary: getSummary(proj, id), note: getNote(proj, id) });
   })
 );
 

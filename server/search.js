@@ -2,6 +2,7 @@
 
 import { listProjects, sessionFile } from './store.js';
 import { readRecords, extractText, isRealUserMessage } from './parser.js';
+import { getNote } from './notes.js';
 
 const MAX_RESULTS = 100;
 const SNIPPET_LEN = 120;
@@ -13,12 +14,18 @@ export async function search(query) {
   for (const proj of listProjects()) {
     for (const sess of proj.sessions) {
       const matches = await searchSession(proj.dirName, sess.id, q);
+      // 备注命中：作为一条特殊 match 置顶
+      const note = getNote(proj.dirName, sess.id);
+      if (note && note.toLowerCase().includes(q)) {
+        matches.unshift({ role: 'note', index: 0, snippet: `📝 ${note}` });
+      }
       if (matches.length > 0) {
         results.push({
           proj: proj.dirName,
           displayPath: proj.displayPath,
           sessionId: sess.id,
           title: sess.title,
+          note,
           lastActive: sess.lastActive,
           matches,
         });

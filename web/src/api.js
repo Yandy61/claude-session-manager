@@ -16,6 +16,12 @@ export const api = {
   session: (proj, id) => req(`/api/sessions/${proj}/${id}`),
   deleteSession: (proj, id) => req(`/api/sessions/${proj}/${id}`, { method: 'DELETE' }),
   fork: (proj, id) => req(`/api/sessions/${proj}/${id}/fork`, { method: 'POST' }),
+  setNote: (proj, id, note) =>
+    req(`/api/sessions/${proj}/${id}/note`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ note }),
+    }),
   search: (q) => req(`/api/search?q=${encodeURIComponent(q)}`),
   trash: () => req('/api/trash'),
   restore: (proj, id) => req(`/api/trash/${proj}/${id}/restore`, { method: 'POST' }),

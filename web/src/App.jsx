@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ChatView from './ChatView';
 import TrashPage from './TrashPage';
+import SessionItem from './SessionItem';
 import { api, fmtSize, fmtTime } from './api';
 
 const SORTS = [
@@ -77,6 +78,38 @@ export default function App() {
     setHighlightIndex(null);
   };
 
+  // 列表内删除：直接进回收站，不弹确认
+  const deleteSession = async (id) => {
+    try {
+      await api.deleteSession(curProj, id);
+      toast('已移入回收站');
+      if (curSession === id) setCurSession(null);
+      // 本地移除，避免整页刷新闪烁
+      setProjects((prev) =>
+        prev
+          .map((p) =>
+            p.dirName === curProj
+              ? { ...p, sessions: p.sessions.filter((s) => s.id !== id) }
+              : p
+          )
+          .filter((p) => p.sessions.length > 0)
+      );
+    } catch (e) {
+      toast(`删除失败: ${e.message}`, true);
+    }
+  };
+
+  // 备注保存后本地更新
+  const updateNote = (id, note) => {
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.dirName === curProj
+          ? { ...p, sessions: p.sessions.map((s) => (s.id === id ? { ...s, note } : s)) }
+          : p
+      )
+    );
+  };
+
   return (
     <div className="app">
       <div className="topbar">
@@ -146,19 +179,16 @@ export default function App() {
             </div>
             <div className="list">
               {sessions.map((s) => (
-                <div
+                <SessionItem
                   key={s.id}
-                  className={`session-item ${s.id === curSession ? 'active' : ''}`}
-                  onClick={() => selectSession(s.id)}
-                >
-                  <div className="title">{s.title}</div>
-                  {s.firstUserMessage && <div className="preview">{s.firstUserMessage}</div>}
-                  <div className="meta">
-                    <span className="badge">💬 {s.messageCount}</span>
-                    <span className="badge">{fmtSize(s.sizeBytes)}</span>
-                    <span>{fmtTime(s.lastActive)}</span>
-                  </div>
-                </div>
+                  proj={curProj}
+                  session={s}
+                  active={s.id === curSession}
+                  onSelect={selectSession}
+                  onDelete={deleteSession}
+                  onNoteSaved={updateNote}
+                  toast={toast}
+                />
               ))}
               {sessions.length === 0 && (
                 <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-dim)' }}>

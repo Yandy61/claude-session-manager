@@ -120,3 +120,14 @@ test('软删除进回收站并可恢复', async () => {
   assert.ok(fs.existsSync(path.join(PROJECTS_DIR, PROJ, `${SID}.jsonl`)));
   assert.ok(fs.existsSync(path.join(PROJECTS_DIR, PROJ, SID, 'tool-results', 'r1.txt')));
 });
+
+test('备注：设置/读取/清空', async () => {
+  const { setNote, getNote, getAllNotes } = await import('../notes.js');
+  assert.equal(getNote(PROJ, SID), '');
+  setNote(PROJ, SID, '  这是重要会话  ');
+  assert.equal(getNote(PROJ, SID), '这是重要会话'); // 自动 trim
+  assert.ok(getAllNotes()[`${PROJ}/${SID}`]);
+  setNote(PROJ, SID, '   '); // 空白视为清空
+  assert.equal(getNote(PROJ, SID), '');
+  assert.equal(getAllNotes()[`${PROJ}/${SID}`], undefined);
+});
