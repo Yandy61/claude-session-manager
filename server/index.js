@@ -4,6 +4,7 @@
 import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
+import { isIP } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import {
   scanAll,
@@ -23,13 +24,15 @@ import {
   emptyTrash,
   forkSession,
   exportMarkdown,
+  exportSelectedMarkdown,
 } from './operations.js';
 import { search } from './search.js';
 import { getNote, getAllNotes, setNote } from './notes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 13456;
-const HOST = process.env.HOST || '0.0.0.0';
+// HOST 兜底：仅接受合法 IP，避免 conda 等环境把 HOST 设成 hostname 导致 getaddrinfo 失败
+const HOST = process.env.HOST && isIP(process.env.HOST) ? process.env.HOST : '0.0.0.0';
 
 const app = express();
 app.use(express.json());
@@ -109,6 +112,27 @@ app.get(
   wrap(async (req, res) => {
     const { title, markdown } = await exportMarkdown(req.params.proj, req.params.id);
     const safe = title.replace(/[^\w一-鿿-]+/g, '_').slice(0, 60);
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(safe)}.md`
+    );
+    res.send(markdown);
+  })
+);
+
+// 多选导出：body { indices: number[] }，只导出勾选的原始消息
+app.post(
+  '/api/sessions/:proj/:id/export-selected',
+  validate,
+  wrap(async (req, res) => {
+    const indices = Array.isArray(req.body?.indices) ? req.body.indices : [];
+    const { title, markdown } = await exportSelectedMarkdown(
+      req.params.proj,
+      req.params.id,
+      indices
+    );
+    const safe = (title + '-selected').replace(/[^\w一-鿿-]+/g, '_').slice(0, 60);
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
     res.setHeader(
       'Content-Disposition',

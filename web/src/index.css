@@ -375,3 +375,26 @@ input[type='text']:focus { border-color: var(--accent); }
   cursor: pointer;
   white-space: nowrap;
 }
+.checkbox-label input:disabled { cursor: not-allowed; }
+.checkbox-label:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+
+/* 多选模式下的消息行：flex 正常流，勾选框随行滚动并对齐 */
+.msg-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 14px; }
+.msg-row.selectable { cursor: pointer; }
+.msg-row.selected { background: rgba(245, 158, 11, 0.08); border-radius: 8px; }
+.msg-row .msg-checkbox { flex: none; margin-top: 4px; cursor: pointer; }
+.msg-row > :not(.msg-checkbox) { flex: 1; min-width: 0; }
+.msg-row > .msg { margin-bottom: 0; }
+
+/* 多选底部操作栏 */
+.select-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.select-bar .count { color: var(--text-dim); margin-right: auto; }
+.select-bar button:disabled { opacity: 0.4; cursor: not-allowed; }

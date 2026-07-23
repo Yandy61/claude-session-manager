@@ -10,9 +10,8 @@ const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'csm-test-'));
 process.env.CLAUDE_DIR = tmpRoot;
 
 const { parseSummary, parseConversation, readRecords } = await import('../parser.js');
-const { forkSession, trashSession, restoreSession, listTrash } = await import(
-  '../operations.js'
-);
+const { forkSession, trashSession, restoreSession, listTrash, exportSelectedMarkdown } =
+  await import('../operations.js');
 const { PROJECTS_DIR } = await import('../store.js');
 
 const PROJ = '-tmp-testproj';
@@ -130,4 +129,34 @@ test('备注：设置/读取/清空', async () => {
   setNote(PROJ, SID, '   '); // 空白视为清空
   assert.equal(getNote(PROJ, SID), '');
   assert.equal(getAllNotes()[`${PROJ}/${SID}`], undefined);
+});
+
+test('exportSelectedMarkdown 按原始索引导出，越界跳过', async () => {
+  writeFixture();
+  // fixture 解析后 messages: [0]=user「帮我写个脚本」, [1]=assistant(thinking+text+tool_use)
+  const r = await exportSelectedMarkdown(PROJ, SID, [0, 1]);
+  assert.ok(r.markdown.includes('已选 2 条'));
+  assert.ok(r.markdown.includes('🧑 User'));
+  assert.ok(r.markdown.includes('🤖 Assistant'));
+  assert.ok(r.markdown.includes('帮我写个脚本'));
+
+  // 只选 assistant
+  const r2 = await exportSelectedMarkdown(PROJ, SID, [1]);
+  assert.ok(r2.markdown.includes('已选 1 条'));
+  assert.ok(r2.markdown.includes('🤖 Assistant'));
+  assert.ok(!r2.markdown.includes('帮我写个脚本'));
+
+  // 越界索引自动跳过
+  const r3 = await exportSelectedMarkdown(PROJ, SID, [0, 999]);
+  assert.ok(r3.markdown.includes('已选 1 条'));
+
+  // 空选择不报错
+  const r4 = await exportSelectedMarkdown(PROJ, SID, []);
+  assert.ok(r4.markdown.includes('已选 0 条'));
+
+  // 乱序索引仍按对话顺序输出（user 在 assistant 之前）
+  const r5 = await exportSelectedMarkdown(PROJ, SID, [1, 0]);
+  const userPos = r5.markdown.indexOf('🧑 User');
+  const assistantPos = r5.markdown.indexOf('🤖 Assistant');
+  assert.ok(userPos > -1 && assistantPos > -1 && userPos < assistantPos, '应按对话顺序输出');
 });
