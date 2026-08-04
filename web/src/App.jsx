@@ -19,6 +19,8 @@ export default function App() {
   const [curSession, setCurSession] = useState(null);
   const [highlightIndex, setHighlightIndex] = useState(null);
   const [page, setPage] = useState('main'); // main | trash
+  const [projectPaneOpen, setProjectPaneOpen] = useState(true);
+  const [sessionPaneOpen, setSessionPaneOpen] = useState(true);
   const [toastMsg, setToastMsg] = useState(null);
   const toastTimer = useRef(null);
 
@@ -151,8 +153,19 @@ export default function App() {
         <TrashPage toast={toast} onChanged={loadProjects} />
       ) : (
         <div className="layout">
-          <div className="project-pane">
-            {projects.map((p) => (
+          <div className={`project-pane${projectPaneOpen ? '' : ' collapsed'}`}>
+            <div className="pane-header">
+              <span>项目</span>
+              <button
+                className="toggle-btn"
+                title="收起项目栏"
+                onClick={() => setProjectPaneOpen(false)}
+              >
+                ◀
+              </button>
+            </div>
+            <div className="pane-content">
+              {projects.map((p) => (
               <div
                 key={p.dirName}
                 className={`project-item ${p.dirName === curProj ? 'active' : ''}`}
@@ -166,10 +179,28 @@ export default function App() {
               </div>
             ))}
             {projects.length === 0 && <div className="empty" style={{ padding: 30 }}>无项目</div>}
+            </div>
           </div>
 
-          <div className="session-pane">
-            <div className="sort-bar">
+          {!projectPaneOpen && (
+            <div className="collapsed-restore" title="展开项目栏" onClick={() => setProjectPaneOpen(true)}>
+              ▶ 项目
+            </div>
+          )}
+
+          <div className={`session-pane${sessionPaneOpen ? '' : ' collapsed'}`}>
+            <div className="pane-header">
+              <span>会话</span>
+              <button
+                className="toggle-btn"
+                title="收起会话栏"
+                onClick={() => setSessionPaneOpen(false)}
+              >
+                ◀
+              </button>
+            </div>
+            <div className="pane-content">
+              <div className="sort-bar">
               排序:
               {SORTS.map(([k, label]) => (
                 <button key={k} className={sort === k ? 'on' : ''} onClick={() => setSort(k)}>
@@ -196,7 +227,14 @@ export default function App() {
                 </div>
               )}
             </div>
+            </div>
           </div>
+
+          {!sessionPaneOpen && (
+            <div className="collapsed-restore" title="展开会话栏" onClick={() => setSessionPaneOpen(true)}>
+              ▶ 会话
+            </div>
+          )}
 
           <ChatView
             proj={curProj}
