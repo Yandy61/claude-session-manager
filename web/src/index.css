@@ -255,7 +255,7 @@ input[type='text']:focus { border-color: var(--accent); }
 .msg { display: flex; margin-bottom: 14px; }
 .msg.user { justify-content: flex-end; }
 .msg .bubble {
-  max-width: 78%;
+  width: 100%;
   border-radius: 12px;
   padding: 10px 14px;
   line-height: 1.6;
@@ -293,7 +293,7 @@ input[type='text']:focus { border-color: var(--accent); }
   padding: 1px 5px;
   border-radius: 4px;
 }
-.bubble table { border-collapse: collapse; margin: 8px 0; }
+.bubble table { border-collapse: collapse; margin: 8px 0; display: block; overflow-x: auto; }
 .bubble th, .bubble td { border: 1px solid var(--border); padding: 4px 10px; }
 
 /* 折叠块：工具调用 / thinking */
@@ -430,12 +430,12 @@ input[type='text']:focus { border-color: var(--accent); }
 .checkbox-label:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
 
 /* 多选模式下的消息行：flex 正常流，勾选框随行滚动并对齐 */
-.msg-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 14px; }
-.msg-row.selectable { cursor: pointer; }
+.msg-row { margin-bottom: 14px; }
+.msg-row.selectable { display: flex; align-items: flex-start; gap: 8px; }
+.msg-row.selectable > :not(.msg-checkbox) { flex: 1; min-width: 0; }
 .msg-row.selected { background: rgba(245, 158, 11, 0.08); border-radius: 8px; }
-.msg-row .msg-checkbox { flex: none; margin-top: 4px; cursor: pointer; }
-.msg-row > :not(.msg-checkbox) { flex: 1; min-width: 0; }
-.msg-row > .msg { margin-bottom: 0; }
+.msg-row .msg-checkbox { display: none; margin-top: 4px; cursor: pointer; flex: none; }
+.msg-row.selectable .msg-checkbox { display: block; }
 
 /* 多选底部操作栏 */
 .select-bar {

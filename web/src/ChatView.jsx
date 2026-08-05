@@ -81,7 +81,7 @@ function Message({ msg }) {
   const isUser = msg.role === 'user';
   return (
     <div className={`msg ${msg.role}`}>
-      <div style={{ maxWidth: isUser ? '78%' : '88%', minWidth: 0, flex: isUser ? 'none' : 1 }}>
+      <div style={isUser ? { maxWidth: '78%' } : { maxWidth: '88%', minWidth: 0, flex: 1 }}>
         <div className="bubble">
           {msg.blocks.map((b, i) => {
             if (b.type === 'text') {
