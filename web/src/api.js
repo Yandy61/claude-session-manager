@@ -28,6 +28,22 @@ export const api = {
   purge: (proj, id) => req(`/api/trash/${proj}/${id}`, { method: 'DELETE' }),
   emptyTrash: () => req('/api/trash', { method: 'DELETE' }),
   exportUrl: (proj, id) => `/api/sessions/${proj}/${id}/export`,
+  // 多选导出：POST indices，返回 Blob 供前端触发下载
+  exportSelected: async (proj, id, indices) => {
+    const res = await fetch(`/api/sessions/${proj}/${id}/export-selected`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ indices }),
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        msg = (await res.json()).error || msg;
+      } catch { /* ignore */ }
+      throw new Error(msg);
+    }
+    return res.blob();
+  },
 };
 
 export function fmtSize(bytes) {

@@ -1,5 +1,5 @@
 // 聊天视图：气泡式对话 + 可折叠工具调用/thinking
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
@@ -81,7 +81,7 @@ function Message({ msg }) {
   const isUser = msg.role === 'user';
   return (
     <div className={`msg ${msg.role}`}>
-      <div style={{ maxWidth: isUser ? '78%' : '88%', minWidth: 0, flex: isUser ? 'none' : 1 }}>
+      <div style={isUser ? { maxWidth: '78%' } : { maxWidth: '88%', minWidth: 0, flex: 1 }}>
         <div className="bubble">
           {msg.blocks.map((b, i) => {
             if (b.type === 'text') {
@@ -114,12 +114,37 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
   const [loading, setLoading] = useState(false);
   const [showSystem, setShowSystem] = useState(false);
   const [showSidechain, setShowSidechain] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState(() => new Set());
   const bodyRef = useRef(null);
+
+  // 刷新当前 session：不清空旧数据（避免闪烁），刷新后保持滚动位置
+  const refresh = useCallback(() => {
+    if (!proj || !sessionId) return;
+    const body = bodyRef.current;
+    const prevDist = body ? body.scrollHeight - body.scrollTop : null;
+    setLoading(true);
+    api
+      .session(proj, sessionId)
+      .then((d) => {
+        setData(d);
+        if (prevDist != null) {
+          requestAnimationFrame(() => {
+            if (!bodyRef.current) return;
+            // 消息追加时让视口相对底部保持不动
+            bodyRef.current.scrollTop = bodyRef.current.scrollHeight - prevDist;
+          });
+        }
+      })
+      .catch((e) => toast(`加载失败: ${e.message}`, true))
+      .finally(() => setLoading(false));
+  }, [proj, sessionId, toast]);
 
   useEffect(() => {
     if (!proj || !sessionId) return;
     setLoading(true);
     setData(null);
+    setSelected(new Set());
     api
       .session(proj, sessionId)
       .then(setData)
@@ -181,6 +206,31 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
     }
   };
 
+  const toggleSelect = (idx) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  };
+
+  const handleExportSelected = async () => {
+    if (selected.size === 0) return;
+    try {
+      const blob = await api.exportSelected(proj, sessionId, [...selected]);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(data?.title || sessionId).slice(0, 40)}-selected.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast(`已导出 ${selected.size} 条消息`);
+    } catch (e) {
+      toast(`导出失败: ${e.message}`, true);
+    }
+  };
+
   // 原始消息 index（含被过滤的）需要保留给搜索定位用：
   // 后端 search 的 index 是按 user/assistant 记录序号算的，但 parseConversation
   // 吸收了 tool_result-only 消息。这里用渲染序号近似，偏差可接受（高亮邻近消息）。
@@ -196,19 +246,25 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
         )
     );
 
-  const visible = (data?.messages || []).filter((m) => {
-    if (m.role === 'system' && !showSystem) return false;
-    if (m.sidechain && !showSidechain) return false;
-    if (m.meta && !showSystem) return false;
-    if (isNoiseUserMsg(m) && !showSystem) return false;
-    return true;
-  });
+  // visible 保留原始 messages 数组下标 idx，供多选导出与后端对齐
+  const visible = (data?.messages || [])
+    .map((m, idx) => ({ m, idx }))
+    .filter(({ m }) => {
+      if (m.role === 'system' && !showSystem) return false;
+      if (m.sidechain && !showSidechain) return false;
+      if (m.meta && !showSystem) return false;
+      if (isNoiseUserMsg(m) && !showSystem) return false;
+      return true;
+    });
+
+  const hasSidechain = (data?.messages || []).some((m) => m.sidechain);
 
   return (
     <div className="chat-pane">
       <div className="chat-header">
         <span className="title">{data?.title || sessionId}</span>
         <span className="sid">{sessionId.slice(0, 8)}…</span>
+        <button onClick={refresh} title="用最新文件刷新渲染">🔄 刷新</button>
         <label className="checkbox-label">
           <input
             type="checkbox"
@@ -217,14 +273,24 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
           />
           系统消息
         </label>
-        <label className="checkbox-label">
+        <label className="checkbox-label" title={hasSidechain ? '' : '该会话无 sidechain 记录'}>
           <input
             type="checkbox"
             checked={showSidechain}
+            disabled={!hasSidechain}
             onChange={(e) => setShowSidechain(e.target.checked)}
           />
-          子代理
+          子代理{!hasSidechain && '（无）'}
         </label>
+        <button
+          className={selectMode ? 'on' : ''}
+          onClick={() => {
+            setSelectMode(!selectMode);
+            if (selectMode) setSelected(new Set());
+          }}
+        >
+          ☑ 多选
+        </button>
         <button onClick={handleFork}>🔀 分叉</button>
         <a href={api.exportUrl(proj, sessionId)} download>
           <button>⬇ 导出 MD</button>
@@ -236,8 +302,22 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
       <div className="chat-body" ref={bodyRef}>
         {loading && <div className="empty">加载中…</div>}
         {data && visible.length === 0 && <div className="empty">没有可显示的消息</div>}
-        {visible.map((m, i) => (
-          <div key={i} data-mi={i}>
+        {visible.map(({ m, idx }) => (
+          <div
+            key={idx}
+            data-mi={idx}
+            className={`msg-row ${selectMode ? 'selectable' : ''} ${selected.has(idx) ? 'selected' : ''}`}
+            onClick={selectMode ? () => toggleSelect(idx) : undefined}
+          >
+            {selectMode && (
+              <input
+                type="checkbox"
+                className="msg-checkbox"
+                checked={selected.has(idx)}
+                onChange={() => toggleSelect(idx)}
+                onClick={(e) => e.stopPropagation()}
+              />
+            )}
             <Message msg={m} />
           </div>
         ))}
@@ -245,6 +325,26 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
           <div className="sys-msg">（{data.badLines} 行无法解析，已跳过）</div>
         )}
       </div>
+      {selectMode && (
+        <div className="select-bar">
+          <span className="count">已选 {selected.size} 条</span>
+          <button onClick={() => setSelected(new Set(visible.map(({ idx }) => idx)))}>
+            全选可见
+          </button>
+          <button onClick={() => setSelected(new Set())}>清空</button>
+          <button onClick={handleExportSelected} disabled={selected.size === 0}>
+            ⬇ 导出选中
+          </button>
+          <button
+            onClick={() => {
+              setSelectMode(false);
+              setSelected(new Set());
+            }}
+          >
+            ✕ 退出
+          </button>
+        </div>
+      )}
     </div>
   );
 }

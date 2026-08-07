@@ -181,6 +181,27 @@ function rewriteSessionId(obj, oldId, newId) {
 }
 
 // ---- 导出 Markdown ----
+
+// 把单条消息的 blocks 渲染成 markdown 片段（全量/多选导出共用）
+function renderMessageBody(msg) {
+  let body = '';
+  for (const b of msg.blocks) {
+    if (b.type === 'text' || b.type === 'system') {
+      body += b.text + '\n\n';
+    } else if (b.type === 'thinking') {
+      body += `<details><summary>💭 Thinking</summary>\n\n${quote(b.text)}\n\n</details>\n\n`;
+    } else if (b.type === 'tool_use') {
+      const input = JSON.stringify(b.input, null, 2);
+      const result = b.result ? truncate(b.result, 3000) : '(无结果)';
+      body += `<details><summary>🔧 ${b.name}${b.isError ? ' ❌' : ''}</summary>\n\n`;
+      body += '```json\n' + truncate(input, 2000) + '\n```\n\n';
+      body += '结果：\n\n```\n' + result + '\n```\n\n</details>\n\n';
+    }
+  }
+  return body;
+}
+
+// 全量导出：过滤系统噪音 / sidechain / meta
 export async function exportMarkdown(proj, id) {
   const file = sessionFile(proj, id);
   if (!fs.existsSync(file)) {
@@ -197,20 +218,34 @@ export async function exportMarkdown(proj, id) {
     }
     const heading = msg.role === 'user' ? '## 🧑 User' : '## 🤖 Assistant';
     const ts = msg.timestamp ? ` · ${msg.timestamp}` : '';
-    let body = '';
-    for (const b of msg.blocks) {
-      if (b.type === 'text') {
-        body += b.text + '\n\n';
-      } else if (b.type === 'thinking') {
-        body += `<details><summary>💭 Thinking</summary>\n\n${quote(b.text)}\n\n</details>\n\n`;
-      } else if (b.type === 'tool_use') {
-        const input = JSON.stringify(b.input, null, 2);
-        const result = b.result ? truncate(b.result, 3000) : '(无结果)';
-        body += `<details><summary>🔧 ${b.name}${b.isError ? ' ❌' : ''}</summary>\n\n`;
-        body += '```json\n' + truncate(input, 2000) + '\n```\n\n';
-        body += '结果：\n\n```\n' + result + '\n```\n\n</details>\n\n';
-      }
-    }
+    const body = renderMessageBody(msg);
+    if (!body.trim()) continue;
+    lines.push(`${heading}${ts}`, '', body.trimEnd(), '', '---', '');
+  }
+  return { title: title || id, markdown: lines.join('\n') };
+}
+
+// 多选导出：只导出指定原始索引的消息，不二次过滤（尊重用户勾选）
+// indices 为 parseConversation 返回的 messages 数组下标，越界自动跳过
+export async function exportSelectedMarkdown(proj, id, indices) {
+  const file = sessionFile(proj, id);
+  if (!fs.existsSync(file)) {
+    throw Object.assign(new Error('session 文件不存在'), { status: 404 });
+  }
+  const { title, messages } = await parseConversation(file);
+  // 按对话顺序输出，与前端勾选顺序无关；越界索引跳过
+  const valid = indices
+    .filter((i) => Number.isInteger(i) && i >= 0 && i < messages.length)
+    .sort((a, b) => a - b);
+  const lines = [`# ${title || id}`, '', `> Session: \`${id}\` · 已选 ${valid.length} 条`, ''];
+
+  for (const i of valid) {
+    const msg = messages[i];
+    const label = msg.role === 'user' ? '🧑 User' : msg.role === 'assistant' ? '🤖 Assistant' : msg.role;
+    let heading = `## ${label}`;
+    if (msg.sidechain) heading += ' (子代理)';
+    const ts = msg.timestamp ? ` · ${msg.timestamp}` : '';
+    const body = renderMessageBody(msg);
     if (!body.trim()) continue;
     lines.push(`${heading}${ts}`, '', body.trimEnd(), '', '---', '');
   }
