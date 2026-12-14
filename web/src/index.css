@@ -484,19 +484,31 @@ input[type='text']:focus { border-color: var(--accent); }
   background: var(--accent-soft);
   font-weight: 600;
 }
-
-/* 左栏合集分组头 */
-.group-header {
-  padding: 10px 14px 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-dim);
-  cursor: pointer;
-  user-select: none;
-  border-top: 1px solid var(--border);
-  margin-top: 6px;
+.tab-bar .tab {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.group-header:hover { color: var(--text); }
+
+/* 左栏 mini-tab（项目 | 合集） */
+.mini-tabs { display: flex; gap: 4px; flex: 1; min-width: 0; }
+.mini-tab {
+  padding: 3px 10px;
+  font-size: 12px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.mini-tab:hover { color: var(--text); background: var(--accent-soft); }
+.mini-tab.on {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  font-weight: 600;
+}
 .project-item.collection-item { position: relative; }
 .project-item .item-actions {
   position: absolute;

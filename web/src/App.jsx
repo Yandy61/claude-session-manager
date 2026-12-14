@@ -39,8 +39,8 @@ export default function App() {
   const [curCollection, setCurCollection] = useState(null);
   const [collectionItems, setCollectionItems] = useState([]);
   const [collectionModal, setCollectionModal] = useState(null); // {proj, id} | null
-  // 左栏分组展开态
-  const [showCollections, setShowCollections] = useState(true);
+  // 左栏 mini-tab：'projects' | 'collections'（合集入口提顶，不用拉到底）
+  const [leftTab, setLeftTab] = useState('projects');
 
   // 搜索
   const [query, setQuery] = useState('');
@@ -362,7 +362,21 @@ export default function App() {
         <div className="layout">
           <div className={`project-pane${projectPaneOpen ? '' : ' collapsed'}`}>
             <div className="pane-header">
-              <span>项目 / 合集</span>
+              {/* 左栏 mini-tab：项目 | 合集 */}
+              <div className="mini-tabs">
+                <button
+                  className={`mini-tab ${leftTab === 'projects' ? 'on' : ''}`}
+                  onClick={() => setLeftTab('projects')}
+                >
+                  项目
+                </button>
+                <button
+                  className={`mini-tab ${leftTab === 'collections' ? 'on' : ''}`}
+                  onClick={() => setLeftTab('collections')}
+                >
+                  合集（{collections.length}）
+                </button>
+              </div>
               <button
                 className="toggle-btn"
                 title="收起项目栏"
@@ -372,7 +386,7 @@ export default function App() {
               </button>
             </div>
             <div className="pane-content">
-              {projects.map((p) => (
+              {leftTab === 'projects' && projects.map((p) => (
               <div
                 key={p.dirName}
                 className={`project-item ${tab === 'projects' && p.dirName === curProj && !curCollection ? 'active' : ''}`}
@@ -387,22 +401,16 @@ export default function App() {
                 <div className="meta">{p.sessions.length} 个 session</div>
               </div>
             ))}
-            {projects.length === 0 && <div className="empty" style={{ padding: 30 }}>无项目</div>}
+            {leftTab === 'projects' && projects.length === 0 && (
+              <div className="empty" style={{ padding: 30 }}>无项目</div>
+            )}
 
-              {/* 合集分组 */}
-              <div
-                className="group-header"
-                onClick={() => setShowCollections(!showCollections)}
-              >
-                <span>{showCollections ? '▾' : '▸'} 合集（{collections.length}）</span>
-              </div>
-              {showCollections &&
-                collections.map((c) => (
+              {/* 合集列表（左栏合集 tab） */}
+              {leftTab === 'collections' && collections.map((c) => (
                   <div
                     key={c.name}
-                    className={`project-item collection-item ${curCollection === c.name && tab === 'projects' ? 'active' : ''}`}
+                    className={`project-item collection-item ${curCollection === c.name ? 'active' : ''}`}
                     onClick={() => {
-                      setTab('projects');
                       setCurCollection(c.name);
                       setCurSession(null);
                     }}
@@ -445,6 +453,14 @@ export default function App() {
                     </div>
                   </div>
                 ))}
+              {leftTab === 'collections' && collections.length === 0 && (
+                <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-dim)', fontSize: 12 }}>
+                  还没有合集
+                  <div style={{ marginTop: 8, fontSize: 12 }}>
+                    在会话列表项上点 ➕ 创建
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -466,11 +482,14 @@ export default function App() {
               </button>
             </div>
             <div className="pane-content">
-              {/* Tab 行：项目 | 筛选视图 */}
+              {/* Tab 行：项目 | 筛选视图 | 合集（选中合集时出现动态 tab） */}
               <div className="tab-bar">
                 <button
-                  className={`tab ${tab === 'projects' ? 'on' : ''}`}
-                  onClick={() => setTab('projects')}
+                  className={`tab ${tab === 'projects' && !curCollection ? 'on' : ''}`}
+                  onClick={() => {
+                    setTab('projects');
+                    setCurCollection(null);
+                  }}
                 >
                   📁 项目
                 </button>
@@ -483,6 +502,14 @@ export default function App() {
                     {v.id === 'starred' ? '⭐' : '☑'} {v.label}
                   </button>
                 ))}
+                {curCollection && (
+                  <button
+                    className={`tab ${tab === 'projects' && curCollection ? 'on' : ''}`}
+                    onClick={() => setTab('projects')}
+                  >
+                    📁 {curCollection}
+                  </button>
+                )}
               </div>
               <div className="sort-bar">
               排序:
