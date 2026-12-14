@@ -269,12 +269,42 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
 
   const hasSidechain = (data?.messages || []).some((m) => m.sidechain);
 
+  // 跳转上一条用户输入：从当前视口顶部的可见消息向前找最近的真实用户消息
+  // isNoiseUserMsg 的消息（命令调用/caveat）不算用户输入
+  const userMsgIdx = visible.filter(({ m }) => m.role === 'user' && !isNoiseUserMsg(m)).map(({ idx }) => idx);
+  const jumpPrevUserMsg = () => {
+    const body = bodyRef.current;
+    if (!body || userMsgIdx.length === 0) return;
+    // 当前视口顶部对应的原始消息下标
+    const rows = body.querySelectorAll('[data-mi]');
+    let curPos = -1;
+    for (const row of rows) {
+      if (row.getBoundingClientRect().top >= body.getBoundingClientRect().top - 10) {
+        curPos = Number(row.dataset.mi);
+        break;
+      }
+      curPos = Number(row.dataset.mi); // 视口上方最后一行兜底
+    }
+    // 严格小于当前顶部位置的最大用户消息下标；若已在第一条，跳回第一条
+    const prev = [...userMsgIdx].reverse().find((i) => i < curPos);
+    const target = prev ?? userMsgIdx[0];
+    const el = body.querySelector(`[data-mi="${target}"]`);
+    if (el) {
+      el.scrollIntoView({ block: 'start' });
+      el.style.outline = '2px solid var(--accent)';
+      setTimeout(() => (el.style.outline = ''), 1500);
+    }
+  };
+
   return (
     <div className="chat-pane">
       <div className="chat-header">
         <span className="title">{data?.title || sessionId}</span>
         <span className="sid">{sessionId.slice(0, 8)}…</span>
         <button onClick={refresh} title="用最新文件刷新渲染">🔄 刷新</button>
+        <button onClick={jumpPrevUserMsg} title="跳转到上一条用户输入消息" disabled={userMsgIdx.length === 0}>
+          ⤴ 用户输入
+        </button>
         <label className="checkbox-label">
           <input
             type="checkbox"
