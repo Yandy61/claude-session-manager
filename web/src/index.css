@@ -168,17 +168,27 @@ input[type='text']:focus { border-color: var(--accent); }
   display: flex;
   align-items: flex-start;
   gap: 6px;
+  position: relative; /* si-actions absolute 定位基准 */
 }
 .session-item:hover { background: var(--accent-soft); }
 .session-item.active { background: var(--accent-soft); border-left: 3px solid var(--accent); }
-.session-item .si-main { flex: 1; min-width: 0; }
+.session-item .si-main { flex: 1; min-width: 0; padding-right: 52px; /* 给右上角 2x2 按钮网格留位 */ }
+/* 操作按钮：absolute 右上角 2x2 网格，不占文档流高度（卡片高度完全由内容决定） */
 .session-item .si-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
   opacity: 0;
   transition: opacity 0.12s;
   flex-shrink: 0;
+  z-index: 5;
 }
 .session-item:hover .si-actions { opacity: 1; }
 .icon-btn {

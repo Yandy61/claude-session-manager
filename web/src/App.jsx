@@ -172,51 +172,53 @@ export default function App() {
     setHighlightIndex(null);
   };
 
-  // 列表内删除：直接进回收站，不弹确认
-  const deleteSession = async (id) => {
-    const proj = tab === 'projects' ? curProj : currentFlatItem?.proj;
+  // 列表内删除：直接进回收站，不弹确认（projOverride：扁平视图按条目所属项目定位）
+  const deleteSession = async (id, projOverride) => {
+    const proj = projOverride || curProj;
     try {
       await api.deleteSession(proj, id);
       toast('已移入回收站');
       if (curSession === id) setCurSession(null);
-      if (tab === 'projects') {
-        // 本地移除，避免整页刷新闪烁
-        setProjects((prev) =>
-          prev
-            .map((p) =>
-              p.dirName === proj
-                ? { ...p, sessions: p.sessions.filter((s) => s.id !== id) }
-                : p
-            )
-            .filter((p) => p.sessions.length > 0)
-        );
-      } else {
-        loadProjects();
+      // 本地移除，避免整页刷新闪烁
+      setProjects((prev) =>
+        prev
+          .map((p) =>
+            p.dirName === proj
+              ? { ...p, sessions: p.sessions.filter((s) => s.id !== id) }
+              : p
+          )
+          .filter((p) => p.sessions.length > 0)
+      );
+      // 扁平视图（有备注/合集成员）同步移除
+      if (tab !== 'projects') {
+        setViewItems((prev) => prev.filter((s) => !(s.id === id && s.proj === proj)));
+        setCollectionItems((prev) => prev.filter((s) => !(s.id === id && s.proj === proj)));
       }
     } catch (e) {
       toast(`删除失败: ${e.message}`, true);
     }
   };
 
-  // 列表内归档：移动到归档区，主列表消失
-  const archiveSessionLocal = async (id) => {
-    const proj = tab === 'projects' ? curProj : currentFlatItem?.proj;
+  // 列表内归档：移动到归档区，主列表消失（projOverride 同上）
+  const archiveSessionLocal = async (id, projOverride) => {
+    const proj = projOverride || curProj;
     try {
       await api.archive(proj, id);
       toast('已归档（可在归档页恢复）');
       if (curSession === id) setCurSession(null);
-      if (tab === 'projects') {
-        setProjects((prev) =>
-          prev
-            .map((p) =>
-              p.dirName === proj
-                ? { ...p, sessions: p.sessions.filter((s) => s.id !== id) }
-                : p
-            )
-            .filter((p) => p.sessions.length > 0)
-        );
-      } else {
-        loadProjects();
+      // 本地移除
+      setProjects((prev) =>
+        prev
+          .map((p) =>
+            p.dirName === proj
+              ? { ...p, sessions: p.sessions.filter((s) => s.id !== id) }
+              : p
+          )
+          .filter((p) => p.sessions.length > 0)
+      );
+      if (tab !== 'projects') {
+        setViewItems((prev) => prev.filter((s) => !(s.id === id && s.proj === proj)));
+        setCollectionItems((prev) => prev.filter((s) => !(s.id === id && s.proj === proj)));
       }
     } catch (e) {
       toast(`归档失败: ${e.message}`, true);
@@ -250,7 +252,6 @@ export default function App() {
   };
 
   // 中栏当前列表的渲染来源
-  const currentFlatItem = null; // 扁平视图删除/归档时按条目 proj 定位（见 SessionItem 回调）
 
   // 合集管理操作
   const renameCollection = async (oldName) => {
@@ -294,14 +295,8 @@ export default function App() {
     session: it,
     active: it.id === curSession && it.proj === curProj,
     onSelect: () => openFlatSession(it),
-    onDelete: () => {
-      setCurProj(it.proj);
-      deleteSession(it.id);
-    },
-    onArchive: () => {
-      setCurProj(it.proj);
-      archiveSessionLocal(it.id);
-    },
+    onDelete: () => deleteSession(it.id, it.proj),
+    onArchive: () => archiveSessionLocal(it.id, it.proj),
     onNoteSaved: updateNote,
     onAddToCollection: () => setCollectionModal({ proj: it.proj, id: it.id }),
     toast,

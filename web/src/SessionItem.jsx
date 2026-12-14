@@ -111,7 +111,7 @@ export default function SessionItem({
             title="归档（移出主列表，可恢复）"
             onClick={(e) => {
               e.stopPropagation();
-              onArchive?.(s.id);
+              onArchive?.(s.id, proj);
             }}
           >
             📦
@@ -121,7 +121,7 @@ export default function SessionItem({
             title="删除（移入回收站）"
             onClick={(e) => {
               e.stopPropagation();
-              onDelete(s.id);
+              onDelete(s.id, proj);
             }}
           >
             🗑
