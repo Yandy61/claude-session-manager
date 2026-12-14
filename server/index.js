@@ -212,7 +212,7 @@ app.post(
   })
 );
 
-app.get('/api/archive', (req, res) => res.json(listArchive()));
+app.get('/api/archive', (req, res) => Promise.resolve(listArchive()).then((d) => res.json(d)));
 
 app.post(
   '/api/archive/:proj/:id/restore',
