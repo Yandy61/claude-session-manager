@@ -1,6 +1,6 @@
-// 归档页面：归档会话列表 + 恢复 / 彻底删除 / 打开查看
+// 归档页面：归档会话列表（含摘要）+ 恢复 / 彻底删除 / 打开查看
 import { useEffect, useState } from 'react';
-import { api, fmtSize } from './api';
+import { api, fmtSize, fmtTime } from './api';
 
 export default function ArchivePage({ toast, onChanged, onOpen }) {
   const [items, setItems] = useState([]);
@@ -45,34 +45,38 @@ export default function ArchivePage({ toast, onChanged, onOpen }) {
           归档区是空的
         </div>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Session ID</th>
-              <th>项目</th>
-              <th>大小</th>
-              <th>归档时间</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((it) => (
-              <tr key={`${it.proj}/${it.id}`}>
-                <td className="mono">{it.id}</td>
-                <td className="mono">{it.proj}</td>
-                <td>{fmtSize(it.sizeBytes)}</td>
-                <td>{new Date(it.archivedAt).toLocaleString('zh-CN')}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  <button onClick={() => onOpen(it.proj, it.id)}>打开查看</button>{' '}
-                  <button onClick={() => restore(it)}>恢复</button>{' '}
-                  <button className="danger" onClick={() => purge(it)}>
-                    彻底删除
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="archive-cards">
+          {items.map((it) => (
+            <div
+              key={`${it.proj}/${it.id}`}
+              className="archive-card"
+              onClick={() => onOpen(it.proj, it.id)}
+            >
+              <div className="ac-main">
+                <div className="ac-title">{it.title}</div>
+                {it.firstUserMessage && <div className="ac-preview">{it.firstUserMessage}</div>}
+                <div className="ac-meta">
+                  <span className="ac-proj" title={it.proj}>
+                    {it.proj}
+                  </span>
+                  <span className="badge">💬 {it.messageCount}</span>
+                  <span className="badge">{fmtSize(it.sizeBytes)}</span>
+                  <span title={`归档于 ${new Date(it.archivedAt).toLocaleString('zh-CN')}`}>
+                    📦 {new Date(it.archivedAt).toLocaleString('zh-CN')}
+                  </span>
+                  {it.lastActive && <span>🕘 {fmtTime(it.lastActive)}</span>}
+                </div>
+              </div>
+              <div className="ac-actions" onClick={(e) => e.stopPropagation()}>
+                <button onClick={() => onOpen(it.proj, it.id)}>打开查看</button>
+                <button onClick={() => restore(it)}>恢复</button>
+                <button className="danger" onClick={() => purge(it)}>
+                  彻底删除
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );

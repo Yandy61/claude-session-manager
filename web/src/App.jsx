@@ -28,11 +28,14 @@ export default function App() {
   const [toastMsg, setToastMsg] = useState(null);
   const toastTimer = useRef(null);
 
-  // 中栏 Tab：'projects' = 按项目；其余为视图 id（如 'starred'）
+  // 中栏 Tab：'projects' = 按项目；'archived' = 已归档；其余为视图 id（如 'starred'）
   const [tab, setTab] = useState('projects');
   const [views, setViews] = useState([]);
   const [viewItems, setViewItems] = useState([]);
   const [viewLoaded, setViewLoaded] = useState(false);
+  // 已归档 tab 数据
+  const [archivedItems, setArchivedItems] = useState([]);
+  const [archivedLoaded, setArchivedLoaded] = useState(false);
 
   // 合集
   const [collections, setCollections] = useState([]);
@@ -73,6 +76,17 @@ export default function App() {
 
   const loadViewItems = useCallback(() => {
     if (tab === 'projects') return;
+    if (tab === 'archived') {
+      // 已归档 tab：直接拉归档列表（后端含摘要）
+      api
+        .archiveList()
+        .then((d) => {
+          setArchivedItems(d);
+          setArchivedLoaded(true);
+        })
+        .catch((e) => toast(`加载归档失败: ${e.message}`, true));
+      return;
+    }
     api
       .view(tab, sort)
       .then((d) => {
@@ -165,6 +179,37 @@ export default function App() {
     setCurProj(it.proj);
     setCurSession(it.id);
     setHighlightIndex(null);
+  };
+
+  // 打开归档会话查看（后端 sessionFileAny fallback 支持归档路径）
+  const openArchivedSession = (it) => {
+    setCurProj(it.proj);
+    setCurSession(it.id);
+    setHighlightIndex(null);
+  };
+
+  // 归档条目彻底删除（已归档 tab 内）
+  const purgeArchivedConfirm = async (it) => {
+    if (!confirm('彻底删除后无法恢复，确认？')) return;
+    try {
+      await api.archivePurge(it.proj, it.id);
+      toast('已彻底删除');
+      setArchivedItems((prev) => prev.filter((s) => !(s.id === it.id && s.proj === it.proj)));
+    } catch (e) {
+      toast(`删除失败: ${e.message}`, true);
+    }
+  };
+
+  // 归档条目恢复到主列表（已归档 tab 内）
+  const restoreArchivedLocal = async (id, proj) => {
+    try {
+      await api.archiveRestore(proj, id);
+      toast('已恢复到主列表');
+      setArchivedItems((prev) => prev.filter((s) => !(s.id === id && s.proj === proj)));
+      loadProjects();
+    } catch (e) {
+      toast(`恢复失败: ${e.message}`, true);
+    }
   };
 
   const selectSession = (id) => {
@@ -502,6 +547,12 @@ export default function App() {
                     {v.id === 'starred' ? '⭐' : '☑'} {v.label}
                   </button>
                 ))}
+                <button
+                  className={`tab ${tab === 'archived' ? 'on' : ''}`}
+                  onClick={() => setTab('archived')}
+                >
+                  📦 已归档
+                </button>
                 {curCollection && (
                   <button
                     className={`tab ${tab === 'projects' && curCollection ? 'on' : ''}`}
@@ -546,13 +597,35 @@ export default function App() {
                 </div>
               )}
 
-              {tab !== 'projects' &&
+              {tab !== 'projects' && tab !== 'archived' &&
                 viewItems.map((it) => (
                   <SessionItem key={`${it.proj}/${it.id}`} {...flatItemProps(it)} />
                 ))}
-              {tab !== 'projects' && viewLoaded && viewItems.length === 0 && (
+              {tab !== 'projects' && tab !== 'archived' && viewLoaded && viewItems.length === 0 && (
                 <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-dim)' }}>
                   暂无符合条件的会话
+                </div>
+              )}
+
+              {/* 已归档 tab：条目可打开查看/恢复/彻底删除 */}
+              {tab === 'archived' &&
+                archivedItems.map((it) => (
+                  <SessionItem
+                    key={`archived-${it.proj}/${it.id}`}
+                    proj={it.proj}
+                    session={it}
+                    active={it.id === curSession && it.proj === curProj}
+                    onSelect={() => openArchivedSession(it)}
+                    onDelete={() => purgeArchivedConfirm(it)}
+                    onRestore={restoreArchivedLocal}
+                    toast={toast}
+                    showProj
+                    archived
+                  />
+                ))}
+              {tab === 'archived' && archivedLoaded && archivedItems.length === 0 && (
+                <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-dim)' }}>
+                  归档区是空的（会话列表项上的 📦 按钮可归档）
                 </div>
               )}
 

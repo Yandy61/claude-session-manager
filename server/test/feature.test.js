@@ -89,11 +89,13 @@ test('归档：claude --resume 视角不可见（projects/ 无此文件即不可
   assert.ok(!fs.existsSync(path.join(PROJECTS_DIR, PROJ_A, `${SID}.jsonl`)));
 });
 
-test('归档列表：包含归档条目，archivedAt 存在', () => {
-  const list = listArchive();
+test('归档列表：包含归档条目，archivedAt 存在 + 摘要字段', async () => {
+  const list = await listArchive();
   const it = list.find((x) => x.proj === PROJ_A && x.id === SID);
   assert.ok(it, '归档列表应含刚归档的会话');
   assert.ok(typeof it.archivedAt === 'number');
+  assert.ok(it.title, '摘要 title 应存在');
+  assert.equal(typeof it.messageCount, 'number', '摘要 messageCount 应存在');
 });
 
 test('归档会话可打开查看：sessionFileAny fallback + parseConversation', async () => {
@@ -114,11 +116,11 @@ test('归档：活跃区不存在时 404；归档区同名冲突 409', () => {
   fs.rmSync(path.join(PROJECTS_DIR, PROJ_A, SID), { recursive: true, force: true });
 });
 
-test('归档恢复：回原位 + 附属目录回来 + 恢复后归档列表不含', () => {
+test('归档恢复：回原位 + 附属目录回来 + 恢复后归档列表不含', async () => {
   restoreArchived(PROJ_A, SID);
   assert.ok(fs.existsSync(path.join(PROJECTS_DIR, PROJ_A, `${SID}.jsonl`)));
   assert.ok(fs.existsSync(path.join(PROJECTS_DIR, PROJ_A, SID, 'tool-results', 'r1.txt')));
-  assert.ok(!listArchive().some((x) => x.proj === PROJ_A && x.id === SID));
+  assert.ok(!(await listArchive()).some((x) => x.proj === PROJ_A && x.id === SID));
   // 恢复后该会话在归档区应无残留（proj 目录可能因其他测试数据仍存在，检查该会话文件）
   assert.ok(
     !fs.existsSync(path.join(ARCHIVE_DIR, 'projects', PROJ_A, `${SID}.jsonl`)),

@@ -175,7 +175,13 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
     );
   }
 
+  const isArchived = !!data?.archived;
+
   const handleDelete = async () => {
+    if (isArchived) {
+      toast('该会话在归档区，请在会话列表「📦 已归档」中彻底删除', true);
+      return;
+    }
     if (!confirm('确认删除该 session？（会移入回收站，可恢复）')) return;
     try {
       await api.deleteSession(proj, sessionId);
@@ -187,6 +193,10 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
   };
 
   const handleArchive = async () => {
+    if (isArchived) {
+      toast('该会话已在归档区', true);
+      return;
+    }
     try {
       await api.archive(proj, sessionId);
       toast('已归档（主列表与 resume 均不可见，可在归档页恢复）');
@@ -299,7 +309,23 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
   return (
     <div className="chat-pane">
       <div className="chat-header">
-        <span className="title">{data?.title || sessionId}</span>
+        <span className="title">
+          {data?.title || sessionId}
+          {isArchived && (
+            <span
+              style={{
+                marginLeft: 8,
+                fontSize: 10,
+                color: '#92400e',
+                background: '#fef3c7',
+                borderRadius: 4,
+                padding: '1px 6px',
+              }}
+            >
+              已归档（resume 不可见）
+            </span>
+          )}
+        </span>
         <span className="sid">{sessionId.slice(0, 8)}…</span>
         <button onClick={refresh} title="用最新文件刷新渲染">🔄 刷新</button>
         <button onClick={jumpPrevUserMsg} title="跳转到上一条用户输入消息" disabled={userMsgIdx.length === 0}>

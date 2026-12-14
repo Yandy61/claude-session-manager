@@ -11,9 +11,11 @@ export default function SessionItem({
   onArchive,
   onNoteSaved,
   onAddToCollection,
+  onRestore,
   toast,
   showProj = false,
   orphan = false,
+  archived = false,
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(s.note || '');
@@ -50,6 +52,22 @@ export default function SessionItem({
       <div className="si-main">
         <div className="title">
           {orphan && <span title="会话文件已不在活跃区" style={{ marginRight: 4 }}>⚠️</span>}
+          {archived && (
+            <span
+              title="已归档：resume 不可见"
+              style={{
+                marginRight: 6,
+                fontSize: 10,
+                color: '#92400e',
+                background: '#fef3c7',
+                borderRadius: 4,
+                padding: '1px 5px',
+                verticalAlign: 'middle',
+              }}
+            >
+              归档
+            </span>
+          )}
           {s.title}
         </div>
 
@@ -89,36 +107,52 @@ export default function SessionItem({
 
       {!orphan && (
         <div className="si-actions">
-          <button
-            className="icon-btn"
-            title={s.note ? '编辑备注' : '添加备注'}
-            onClick={startEdit}
-          >
-            📝
-          </button>
-          <button
-            className="icon-btn"
-            title="加入/管理合集"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAddToCollection?.(s.id);
-            }}
-          >
-            ➕
-          </button>
-          <button
-            className="icon-btn"
-            title="归档（移出主列表，可恢复）"
-            onClick={(e) => {
-              e.stopPropagation();
-              onArchive?.(s.id, proj);
-            }}
-          >
-            📦
-          </button>
+          {!archived && (
+            <>
+              <button
+                className="icon-btn"
+                title={s.note ? '编辑备注' : '添加备注'}
+                onClick={startEdit}
+              >
+                📝
+              </button>
+              <button
+                className="icon-btn"
+                title="加入/管理合集"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAddToCollection?.(s.id);
+                }}
+              >
+                ➕
+              </button>
+              <button
+                className="icon-btn"
+                title="归档（移出主列表，可恢复）"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onArchive?.(s.id, proj);
+                }}
+              >
+                📦
+              </button>
+            </>
+          )}
+          {archived && onRestore && (
+            <button
+              className="icon-btn"
+              title="恢复到主列表"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRestore(s.id, proj);
+              }}
+            >
+              ♻️
+            </button>
+          )}
           <button
             className="icon-btn danger"
-            title="删除（移入回收站）"
+            title={archived ? '彻底删除（不可恢复）' : '删除（移入回收站）'}
             onClick={(e) => {
               e.stopPropagation();
               onDelete(s.id, proj);

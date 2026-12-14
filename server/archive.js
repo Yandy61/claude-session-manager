@@ -72,21 +72,35 @@ export function archiveSession(proj, id) {
 }
 
 // ---- 归档列表 ----
-export function listArchive() {
+// 附带摘要（标题/首条用户消息/消息数/时间）——归档区体量小，直接全量解析
+export async function listArchive() {
   const projDir = path.join(ARCHIVE_DIR, 'projects');
   if (!fs.existsSync(projDir)) return [];
+  const { parseSummary } = await import('./parser.js');
   const out = [];
   for (const proj of fs.readdirSync(projDir)) {
     const p = path.join(projDir, proj);
     if (!fs.statSync(p).isDirectory()) continue;
     for (const f of fs.readdirSync(p)) {
       if (!f.endsWith('.jsonl')) continue;
-      const stat = fs.statSync(path.join(p, f));
+      const file = path.join(p, f);
+      const stat = fs.statSync(file);
+      let summary = {};
+      try {
+        summary = await parseSummary(file);
+      } catch {
+        // 解析失败不阻塞列表
+      }
       out.push({
         proj,
         id: f.slice(0, -6),
         sizeBytes: stat.size,
         archivedAt: stat.mtimeMs,
+        title: summary.title || '(无标题)',
+        firstUserMessage: summary.firstUserMessage || '',
+        messageCount: summary.messageCount ?? 0,
+        created: summary.created || null,
+        lastActive: summary.lastActive || null,
       });
     }
   }
