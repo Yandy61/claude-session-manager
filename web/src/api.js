@@ -28,6 +28,45 @@ export const api = {
   purge: (proj, id) => req(`/api/trash/${proj}/${id}`, { method: 'DELETE' }),
   emptyTrash: () => req('/api/trash', { method: 'DELETE' }),
   exportUrl: (proj, id) => `/api/sessions/${proj}/${id}/export`,
+  // ---- 归档 ----
+  archive: (proj, id) => req(`/api/sessions/${proj}/${id}/archive`, { method: 'POST' }),
+  archiveList: () => req('/api/archive'),
+  archiveRestore: (proj, id) => req(`/api/archive/${proj}/${id}/restore`, { method: 'POST' }),
+  archivePurge: (proj, id) => req(`/api/archive/${proj}/${id}`, { method: 'DELETE' }),
+  // ---- 筛选视图 ----
+  views: () => req('/api/views'),
+  view: (viewId, sort) => req(`/api/views/${viewId}?sort=${sort || 'lastActive'}`),
+  // ---- 合集 ----
+  collections: () => req('/api/collections'),
+  collection: (name) => req(`/api/collections/${encodeURIComponent(name)}`),
+  createCollection: (name) =>
+    req('/api/collections', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    }),
+  renameCollection: (oldName, newName) =>
+    req(`/api/collections/${encodeURIComponent(oldName)}/rename`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: newName }),
+    }),
+  deleteCollection: (name) =>
+    req(`/api/collections/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  addToCollection: (name, proj, id) =>
+    req(`/api/collections/${encodeURIComponent(name)}/members`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ proj, id }),
+    }),
+  removeFromCollection: (name, proj, id) =>
+    req(`/api/collections/${encodeURIComponent(name)}/members/${proj}/${id}`, {
+      method: 'DELETE',
+    }),
+  collectionsOf: (proj, id) => req(`/api/sessions/${proj}/${id}/collections`),
+  collectionOrphans: (name) => req(`/api/collections/${encodeURIComponent(name)}/orphans`),
+  collectionPurgeOrphans: (name) =>
+    req(`/api/collections/${encodeURIComponent(name)}/purge-orphans`, { method: 'POST' }),
   // 多选导出：POST indices，返回 Blob 供前端触发下载
   exportSelected: async (proj, id, indices) => {
     const res = await fetch(`/api/sessions/${proj}/${id}/export-selected`, {

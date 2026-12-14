@@ -31,6 +31,15 @@ session 文件中的一行。常见 type：`user` / `assistant`（消息）、`s
 **摘要索引（内存索引）**
 服务启动时扫描全部 jsonl 构建的 session 元数据表（标题、消息数、大小、时间等），常驻内存；chokidar 监听文件变动增量刷新。对话正文不进索引，按需解析。
 
+**归档（Archive）**
+把 session 的 jsonl 及附属数据从 `projects/` **移动**到 `~/.claude/projects-archive/`（保留项目目录结构）的第三态：主列表消失、`claude --resume` 不可见，但归档页可打开查看、可恢复回原位。与回收站互不隶属：归档 ≠ 删除。
+
+**筛选视图（View）**
+中栏顶部与「按项目」同级的 Tab。每个 View 是一种跨项目扁平列表（如「有备注」），条目仍是完整 session（含所属 proj），点开照常进入聊天视图。View 只做筛选展示，不存储数据。
+
+**合集（Collection）**
+用户自定义的跨项目会话分组，本质是**纯索引层标签**：成员会话的源文件不动、`claude --resume` 不受影响、主列表照常显示。存于 `~/.claude/session-collections.json`。同一会话可属多个合集。与归档的根本差异：归档移动文件，合集只改索引。
+
 ## API 约定
 
 - 路径参数 `:proj` = 项目目录名，`:id` = sessionId

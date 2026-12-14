@@ -28,6 +28,26 @@ import {
 } from './operations.js';
 import { search } from './search.js';
 import { getNote, getAllNotes, setNote } from './notes.js';
+import {
+  archiveSession,
+  listArchive,
+  restoreArchived,
+  purgeArchived,
+  sessionFileAny,
+} from './archive.js';
+import {
+  listCollections,
+  getCollection,
+  createCollection,
+  renameCollection,
+  deleteCollection,
+  addToCollection,
+  removeFromCollection,
+  collectionsOf,
+  orphanMembers,
+  purgeOrphans,
+} from './collections.js';
+import { listViews, listView } from './views.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 13456;
@@ -79,10 +99,16 @@ app.get(
   validate,
   wrap(async (req, res) => {
     const { proj, id } = req.params;
-    const file = sessionFile(proj, id);
-    if (!fs.existsSync(file)) return res.status(404).json({ error: 'session 不存在' });
-    const conv = await parseConversation(file);
-    res.json({ ...conv, summary: getSummary(proj, id), note: getNote(proj, id) });
+    // 主路径优先，归档路径兜底（归档会话可打开查看，ADR-0003）
+    const loc = sessionFileAny(proj, id);
+    if (!loc) return res.status(404).json({ error: 'session 不存在' });
+    const conv = await parseConversation(loc.file);
+    res.json({
+      ...conv,
+      summary: getSummary(proj, id),
+      note: getNote(proj, id),
+      archived: loc.archived,
+    });
   })
 );
 
@@ -110,7 +136,10 @@ app.get(
   '/api/sessions/:proj/:id/export',
   validate,
   wrap(async (req, res) => {
-    const { title, markdown } = await exportMarkdown(req.params.proj, req.params.id);
+    // 导出支持归档会话（fallback 同读取）
+    const loc = sessionFileAny(req.params.proj, req.params.id);
+    if (!loc) return res.status(404).json({ error: 'session 不存在' });
+    const { title, markdown } = await exportMarkdown(req.params.proj, req.params.id, loc.file);
     const safe = title.replace(/[^\w一-鿿-]+/g, '_').slice(0, 60);
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
     res.setHeader(
@@ -127,10 +156,13 @@ app.post(
   validate,
   wrap(async (req, res) => {
     const indices = Array.isArray(req.body?.indices) ? req.body.indices : [];
+    const loc = sessionFileAny(req.params.proj, req.params.id);
+    if (!loc) return res.status(404).json({ error: 'session 不存在' });
     const { title, markdown } = await exportSelectedMarkdown(
       req.params.proj,
       req.params.id,
-      indices
+      indices,
+      loc.file
     );
     const safe = (title + '-selected').replace(/[^\w一-鿿-]+/g, '_').slice(0, 60);
     res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
@@ -168,6 +200,119 @@ app.delete('/api/trash/:proj/:id', validate, wrap(async (req, res) => {
 }));
 
 app.delete('/api/trash', (req, res) => res.json(emptyTrash()));
+
+// ---- 归档 ----
+app.post(
+  '/api/sessions/:proj/:id/archive',
+  validate,
+  wrap(async (req, res) => {
+    const result = archiveSession(req.params.proj, req.params.id);
+    removeFromIndex(req.params.proj, req.params.id);
+    res.json(result);
+  })
+);
+
+app.get('/api/archive', (req, res) => res.json(listArchive()));
+
+app.post(
+  '/api/archive/:proj/:id/restore',
+  validate,
+  wrap(async (req, res) => {
+    const result = restoreArchived(req.params.proj, req.params.id);
+    await refreshSession(req.params.proj, req.params.id);
+    res.json(result);
+  })
+);
+
+app.delete('/api/archive/:proj/:id', validate, wrap(async (req, res) => {
+  res.json(purgeArchived(req.params.proj, req.params.id));
+}));
+
+// ---- 筛选视图 ----
+app.get('/api/views', (req, res) => res.json(listViews()));
+
+app.get(
+  '/api/views/:viewId',
+  wrap(async (req, res) => {
+    res.json(listView(req.params.viewId, req.query.sort));
+  })
+);
+
+// ---- 合集 ----
+app.get('/api/collections', (req, res) => res.json(listCollections()));
+
+app.post(
+  '/api/collections',
+  wrap(async (req, res) => {
+    res.json(createCollection(req.body?.name));
+  })
+);
+
+app.get(
+  '/api/collections/:name',
+  wrap(async (req, res) => {
+    res.json(getCollection(req.params.name));
+  })
+);
+
+app.post(
+  '/api/collections/:name/rename',
+  wrap(async (req, res) => {
+    res.json(renameCollection(req.params.name, req.body?.name));
+  })
+);
+
+app.delete('/api/collections/:name', wrap(async (req, res) => {
+  res.json(deleteCollection(req.params.name));
+}));
+
+app.post(
+  '/api/collections/:name/members',
+  wrap(async (req, res) => {
+    const { proj, id } = req.body || {};
+    if (!proj || !id) return res.status(400).json({ error: '缺少 proj/id' });
+    if (!PROJ_RE.test(proj) || !ID_RE.test(id)) {
+      return res.status(400).json({ error: '非法 proj/id' });
+    }
+    res.json(
+      addToCollection(req.params.name, proj, id, (p, sid) => fs.existsSync(sessionFile(p, sid)))
+    );
+  })
+);
+
+app.delete(
+  '/api/collections/:name/members/:proj/:id',
+  validate,
+  wrap(async (req, res) => {
+    res.json(removeFromCollection(req.params.name, req.params.proj, req.params.id));
+  })
+);
+
+app.get(
+  '/api/sessions/:proj/:id/collections',
+  validate,
+  wrap(async (req, res) => {
+    res.json(collectionsOf(req.params.proj, req.params.id));
+  })
+);
+
+app.get(
+  '/api/collections/:name/orphans',
+  wrap(async (req, res) => {
+    res.json(
+      orphanMembers(req.params.name, (p, sid) => fs.existsSync(sessionFile(p, sid)))
+    );
+  })
+);
+
+app.post(
+  '/api/collections/:name/purge-orphans',
+  wrap(async (req, res) => {
+    res.json(
+      purgeOrphans(req.params.name, (p, sid) => fs.existsSync(sessionFile(p, sid)))
+    );
+  })
+);
 
 // 前端静态文件
 const dist = path.join(__dirname, '..', 'web', 'dist');

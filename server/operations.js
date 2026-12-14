@@ -202,8 +202,9 @@ function renderMessageBody(msg) {
 }
 
 // 全量导出：过滤系统噪音 / sidechain / meta
-export async function exportMarkdown(proj, id) {
-  const file = sessionFile(proj, id);
+// file 可选：归档会话导出时由调用方传入归档路径（sessionFileAny fallback）
+export async function exportMarkdown(proj, id, file) {
+  file = file || sessionFile(proj, id);
   if (!fs.existsSync(file)) {
     throw Object.assign(new Error('session 文件不存在'), { status: 404 });
   }
@@ -227,8 +228,9 @@ export async function exportMarkdown(proj, id) {
 
 // 多选导出：只导出指定原始索引的消息，不二次过滤（尊重用户勾选）
 // indices 为 parseConversation 返回的 messages 数组下标，越界自动跳过
-export async function exportSelectedMarkdown(proj, id, indices) {
-  const file = sessionFile(proj, id);
+// file 可选：归档会话导出时由调用方传入归档路径
+export async function exportSelectedMarkdown(proj, id, indices, file) {
+  file = file || sessionFile(proj, id);
   if (!fs.existsSync(file)) {
     throw Object.assign(new Error('session 文件不存在'), { status: 404 });
   }

@@ -109,7 +109,7 @@ function Message({ msg }) {
   );
 }
 
-export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, onForked, toast }) {
+export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, onArchived, onForked, toast }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [showSystem, setShowSystem] = useState(false);
@@ -183,6 +183,16 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
       onDeleted();
     } catch (e) {
       toast(`删除失败: ${e.message}`, true);
+    }
+  };
+
+  const handleArchive = async () => {
+    try {
+      await api.archive(proj, sessionId);
+      toast('已归档（主列表与 resume 均不可见，可在归档页恢复）');
+      onArchived?.();
+    } catch (e) {
+      toast(`归档失败: ${e.message}`, true);
     }
   };
 
@@ -295,6 +305,9 @@ export default function ChatView({ proj, sessionId, highlightIndex, onDeleted, o
         <a href={api.exportUrl(proj, sessionId)} download>
           <button>⬇ 导出 MD</button>
         </a>
+        <button onClick={handleArchive} title="移出主列表，归档页可恢复">
+          📦 归档
+        </button>
         <button className="danger" onClick={handleDelete}>
           🗑 删除
         </button>

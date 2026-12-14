@@ -8,8 +8,20 @@ import { CLAUDE_DIR } from './store.js';
 const NOTES_FILE = path.join(CLAUDE_DIR, 'session-notes.json');
 
 let cache = null;
+let cacheStat = null; // {mtimeMs, size} 外部修改感知
 
 function load() {
+  // 外部修改感知：文件被手工/其他进程改动时重新加载
+  try {
+    const st = fs.statSync(NOTES_FILE);
+    if (cache && (st.mtimeMs !== cacheStat?.mtimeMs || st.size !== cacheStat?.size)) cache = null;
+    cacheStat = { mtimeMs: st.mtimeMs, size: st.size };
+  } catch {
+    if (cache) {
+      cache = null;
+      cacheStat = null;
+    }
+  }
   if (cache) return cache;
   try {
     cache = JSON.parse(fs.readFileSync(NOTES_FILE, 'utf8'));
@@ -24,6 +36,8 @@ function persist() {
   const tmp = NOTES_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(cache, null, 2), 'utf8');
   fs.renameSync(tmp, NOTES_FILE);
+  const st = fs.statSync(NOTES_FILE);
+  cacheStat = { mtimeMs: st.mtimeMs, size: st.size };
 }
 
 const key = (proj, id) => `${proj}/${id}`;

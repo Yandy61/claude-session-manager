@@ -1,7 +1,11 @@
-// 主应用：顶栏(搜索) + 三栏布局(项目/列表/聊天) + 回收站页
+// 主应用：顶栏(搜索) + 三栏布局(项目/列表/聊天) + 回收站/归档页
+// 中栏 Tab：📁 项目（按项目分组）| 筛选视图（如 ⭐ 有备注，跨项目扁平）
+// 左栏：项目列表 + 合集分组（ADR-0003/0004）
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ChatView from './ChatView';
 import TrashPage from './TrashPage';
+import ArchivePage from './ArchivePage';
+import CollectionModal from './CollectionModal';
 import SessionItem from './SessionItem';
 import { api, fmtSize, fmtTime } from './api';
 
@@ -18,11 +22,25 @@ export default function App() {
   const [curProj, setCurProj] = useState(null);
   const [curSession, setCurSession] = useState(null);
   const [highlightIndex, setHighlightIndex] = useState(null);
-  const [page, setPage] = useState('main'); // main | trash
+  const [page, setPage] = useState('main'); // main | trash | archive
   const [projectPaneOpen, setProjectPaneOpen] = useState(true);
   const [sessionPaneOpen, setSessionPaneOpen] = useState(true);
   const [toastMsg, setToastMsg] = useState(null);
   const toastTimer = useRef(null);
+
+  // 中栏 Tab：'projects' = 按项目；其余为视图 id（如 'starred'）
+  const [tab, setTab] = useState('projects');
+  const [views, setViews] = useState([]);
+  const [viewItems, setViewItems] = useState([]);
+  const [viewLoaded, setViewLoaded] = useState(false);
+
+  // 合集
+  const [collections, setCollections] = useState([]);
+  const [curCollection, setCurCollection] = useState(null);
+  const [collectionItems, setCollectionItems] = useState([]);
+  const [collectionModal, setCollectionModal] = useState(null); // {proj, id} | null
+  // 左栏分组展开态
+  const [showCollections, setShowCollections] = useState(true);
 
   // 搜索
   const [query, setQuery] = useState('');
@@ -46,7 +64,68 @@ export default function App() {
       .catch((e) => toast(`加载项目失败: ${e.message}`, true));
   }, [sort, toast]);
 
+  const loadCollections = useCallback(() => {
+    api
+      .collections()
+      .then(setCollections)
+      .catch((e) => toast(`加载合集失败: ${e.message}`, true));
+  }, [toast]);
+
+  const loadViewItems = useCallback(() => {
+    if (tab === 'projects') return;
+    api
+      .view(tab, sort)
+      .then((d) => {
+        setViewItems(d);
+        setViewLoaded(true);
+      })
+      .catch((e) => toast(`加载视图失败: ${e.message}`, true));
+  }, [tab, sort, toast]);
+
+  const loadCollectionItems = useCallback(() => {
+    if (!curCollection) {
+      setCollectionItems([]);
+      return;
+    }
+    // 成员列表（无摘要）→ 合并 projects 摘要信息；孤儿成员过滤显示
+    Promise.all([api.collection(curCollection), api.projects(sort)])
+      .then(([members, projs]) => {
+        const map = new Map();
+        for (const p of projs) {
+          for (const s of p.sessions) {
+            map.set(`${p.dirName}/${s.id}`, { ...s, proj: p.dirName, displayPath: p.displayPath });
+          }
+        }
+        setCollectionItems(
+          members
+            .map((m) => ({ ...map.get(`${m.proj}/${m.id}`), proj: m.proj, id: m.id }))
+            .map((it) => ({ ...it, orphan: !it.title }))
+        );
+      })
+      .catch((e) => toast(`加载合集失败: ${e.message}`, true));
+  }, [curCollection, sort, toast]);
+
   useEffect(loadProjects, [loadProjects]);
+  useEffect(loadCollections, [loadCollections]);
+
+  // 视图注册表（Tab 配置）
+  useEffect(() => {
+    api
+      .views()
+      .then(setViews)
+      .catch(() => setViews([]));
+  }, []);
+
+  // Tab / 排序变化时刷新视图数据
+  useEffect(() => {
+    if (tab !== 'projects') loadViewItems();
+  }, [tab, sort]);
+  useEffect(() => {
+    if (tab !== 'projects') loadViewItems();
+  }, [loadViewItems, projects]);
+
+  // 合集成员数据
+  useEffect(loadCollectionItems, [loadCollectionItems]);
 
   // 搜索防抖
   useEffect(() => {
@@ -68,11 +147,24 @@ export default function App() {
 
   const openSearchResult = (r) => {
     setPage('main');
+    setTab('projects');
+    setCurCollection(null);
     setCurProj(r.proj);
     setCurSession(r.sessionId);
     setHighlightIndex(r.matches[0]?.index ?? null);
     setQuery('');
     setResults(null);
+  };
+
+  // 扁平列表（视图/合集）打开会话：中栏切到所属上下文
+  const openFlatSession = (it) => {
+    if (it.orphan) {
+      toast('该会话已不在活跃区（可能已删除或归档）', true);
+      return;
+    }
+    setCurProj(it.proj);
+    setCurSession(it.id);
+    setHighlightIndex(null);
   };
 
   const selectSession = (id) => {
@@ -82,35 +174,139 @@ export default function App() {
 
   // 列表内删除：直接进回收站，不弹确认
   const deleteSession = async (id) => {
+    const proj = tab === 'projects' ? curProj : currentFlatItem?.proj;
     try {
-      await api.deleteSession(curProj, id);
+      await api.deleteSession(proj, id);
       toast('已移入回收站');
       if (curSession === id) setCurSession(null);
-      // 本地移除，避免整页刷新闪烁
-      setProjects((prev) =>
-        prev
-          .map((p) =>
-            p.dirName === curProj
-              ? { ...p, sessions: p.sessions.filter((s) => s.id !== id) }
-              : p
-          )
-          .filter((p) => p.sessions.length > 0)
-      );
+      if (tab === 'projects') {
+        // 本地移除，避免整页刷新闪烁
+        setProjects((prev) =>
+          prev
+            .map((p) =>
+              p.dirName === proj
+                ? { ...p, sessions: p.sessions.filter((s) => s.id !== id) }
+                : p
+            )
+            .filter((p) => p.sessions.length > 0)
+        );
+      } else {
+        loadProjects();
+      }
     } catch (e) {
       toast(`删除失败: ${e.message}`, true);
     }
   };
 
+  // 列表内归档：移动到归档区，主列表消失
+  const archiveSessionLocal = async (id) => {
+    const proj = tab === 'projects' ? curProj : currentFlatItem?.proj;
+    try {
+      await api.archive(proj, id);
+      toast('已归档（可在归档页恢复）');
+      if (curSession === id) setCurSession(null);
+      if (tab === 'projects') {
+        setProjects((prev) =>
+          prev
+            .map((p) =>
+              p.dirName === proj
+                ? { ...p, sessions: p.sessions.filter((s) => s.id !== id) }
+                : p
+            )
+            .filter((p) => p.sessions.length > 0)
+        );
+      } else {
+        loadProjects();
+      }
+    } catch (e) {
+      toast(`归档失败: ${e.message}`, true);
+    }
+  };
+
   // 备注保存后本地更新
   const updateNote = (id, note) => {
-    setProjects((prev) =>
-      prev.map((p) =>
-        p.dirName === curProj
-          ? { ...p, sessions: p.sessions.map((s) => (s.id === id ? { ...s, note } : s)) }
-          : p
-      )
-    );
+    if (tab === 'projects') {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.dirName === curProj
+            ? { ...p, sessions: p.sessions.map((s) => (s.id === id ? { ...s, note } : s)) }
+            : p
+        )
+      );
+    } else {
+      // 扁平视图：更新条目备注；清空时从「有备注」视图移除
+      setViewItems((prev) =>
+        prev
+          .map((s) => (s.id === id ? { ...s, note } : s))
+          .filter((s) => tab !== 'starred' || s.note)
+      );
+    }
   };
+
+  // 合集弹窗保存后刷新归属状态显示
+  const onCollectionSaved = () => {
+    loadCollections();
+    if (curCollection) loadCollectionItems();
+  };
+
+  // 中栏当前列表的渲染来源
+  const currentFlatItem = null; // 扁平视图删除/归档时按条目 proj 定位（见 SessionItem 回调）
+
+  // 合集管理操作
+  const renameCollection = async (oldName) => {
+    const newName = prompt('新合集名称：', oldName);
+    if (!newName || newName.trim() === oldName) return;
+    try {
+      await api.renameCollection(oldName, newName.trim());
+      if (curCollection === oldName) setCurCollection(newName.trim());
+      loadCollections();
+      toast('已重命名');
+    } catch (e) {
+      toast(`重命名失败: ${e.message}`, true);
+    }
+  };
+
+  const removeCollection = async (name) => {
+    if (!confirm(`删除合集「${name}」？（仅移除分组，会话文件不受影响）`)) return;
+    try {
+      await api.deleteCollection(name);
+      if (curCollection === name) setCurCollection(null);
+      loadCollections();
+      toast('合集已删除');
+    } catch (e) {
+      toast(`删除失败: ${e.message}`, true);
+    }
+  };
+
+  const purgeCollectionOrphans = async (name) => {
+    try {
+      const { removed } = await api.collectionPurgeOrphans(name);
+      toast(removed.length ? `已清除 ${removed.length} 个失效成员` : '无失效成员');
+      loadCollectionItems();
+    } catch (e) {
+      toast(`清除失败: ${e.message}`, true);
+    }
+  };
+
+  // 扁平条目通用回调（视图/合集共用）
+  const flatItemProps = (it) => ({
+    proj: it.proj,
+    session: it,
+    active: it.id === curSession && it.proj === curProj,
+    onSelect: () => openFlatSession(it),
+    onDelete: () => {
+      setCurProj(it.proj);
+      deleteSession(it.id);
+    },
+    onArchive: () => {
+      setCurProj(it.proj);
+      archiveSessionLocal(it.id);
+    },
+    onNoteSaved: updateNote,
+    onAddToCollection: () => setCollectionModal({ proj: it.proj, id: it.id }),
+    toast,
+    showProj: true,
+  });
 
   return (
     <div className="app">
@@ -143,19 +339,35 @@ export default function App() {
             </div>
           )}
         </div>
-        <button onClick={loadProjects}>⟳ 刷新</button>
+        <button onClick={() => { loadProjects(); loadCollections(); }}>⟳ 刷新</button>
+        <button onClick={() => setPage(page === 'archive' ? 'main' : 'archive')}>
+          {page === 'archive' ? '← 返回' : '📦 归档'}
+        </button>
         <button onClick={() => setPage(page === 'trash' ? 'main' : 'trash')}>
           {page === 'trash' ? '← 返回' : '🗑 回收站'}
         </button>
       </div>
 
       {page === 'trash' ? (
-        <TrashPage toast={toast} onChanged={loadProjects} />
+        <TrashPage toast={toast} onChanged={() => { loadProjects(); loadCollections(); }} />
+      ) : page === 'archive' ? (
+        <ArchivePage
+          toast={toast}
+          onChanged={() => { loadProjects(); loadCollections(); }}
+          onOpen={(proj, id) => {
+            setPage('main');
+            setTab('projects');
+            setCurCollection(null);
+            setCurProj(proj);
+            setCurSession(id);
+            setHighlightIndex(null);
+          }}
+        />
       ) : (
         <div className="layout">
           <div className={`project-pane${projectPaneOpen ? '' : ' collapsed'}`}>
             <div className="pane-header">
-              <span>项目</span>
+              <span>项目 / 合集</span>
               <button
                 className="toggle-btn"
                 title="收起项目栏"
@@ -168,8 +380,10 @@ export default function App() {
               {projects.map((p) => (
               <div
                 key={p.dirName}
-                className={`project-item ${p.dirName === curProj ? 'active' : ''}`}
+                className={`project-item ${tab === 'projects' && p.dirName === curProj && !curCollection ? 'active' : ''}`}
                 onClick={() => {
+                  setTab('projects');
+                  setCurCollection(null);
                   setCurProj(p.dirName);
                   setCurSession(null);
                 }}
@@ -179,6 +393,63 @@ export default function App() {
               </div>
             ))}
             {projects.length === 0 && <div className="empty" style={{ padding: 30 }}>无项目</div>}
+
+              {/* 合集分组 */}
+              <div
+                className="group-header"
+                onClick={() => setShowCollections(!showCollections)}
+              >
+                <span>{showCollections ? '▾' : '▸'} 合集（{collections.length}）</span>
+              </div>
+              {showCollections &&
+                collections.map((c) => (
+                  <div
+                    key={c.name}
+                    className={`project-item collection-item ${curCollection === c.name && tab === 'projects' ? 'active' : ''}`}
+                    onClick={() => {
+                      setTab('projects');
+                      setCurCollection(c.name);
+                      setCurSession(null);
+                    }}
+                  >
+                    <div className="path">📁 {c.name}</div>
+                    <div className="meta">{c.count} 个会话</div>
+                    <div className="item-actions">
+                      <button
+                        className="icon-btn"
+                        title="重命名合集"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          renameCollection(c.name);
+                        }}
+                      >
+                        ✏
+                      </button>
+                      {curCollection === c.name && (
+                        <button
+                          className="icon-btn"
+                          title="清除失效成员"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            purgeCollectionOrphans(c.name);
+                          }}
+                        >
+                          🧹
+                        </button>
+                      )}
+                      <button
+                        className="icon-btn danger"
+                        title="删除合集（不动会话文件）"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeCollection(c.name);
+                        }}
+                      >
+                        🗑
+                      </button>
+                    </div>
+                  </div>
+                ))}
             </div>
           </div>
 
@@ -200,6 +471,24 @@ export default function App() {
               </button>
             </div>
             <div className="pane-content">
+              {/* Tab 行：项目 | 筛选视图 */}
+              <div className="tab-bar">
+                <button
+                  className={`tab ${tab === 'projects' ? 'on' : ''}`}
+                  onClick={() => setTab('projects')}
+                >
+                  📁 项目
+                </button>
+                {views.map((v) => (
+                  <button
+                    key={v.id}
+                    className={`tab ${tab === v.id ? 'on' : ''}`}
+                    onClick={() => setTab(v.id)}
+                  >
+                    {v.id === 'starred' ? '⭐' : '☑'} {v.label}
+                  </button>
+                ))}
+              </div>
               <div className="sort-bar">
               排序:
               {SORTS.map(([k, label]) => (
@@ -209,19 +498,43 @@ export default function App() {
               ))}
             </div>
             <div className="list">
-              {sessions.map((s) => (
-                <SessionItem
-                  key={s.id}
-                  proj={curProj}
-                  session={s}
-                  active={s.id === curSession}
-                  onSelect={selectSession}
-                  onDelete={deleteSession}
-                  onNoteSaved={updateNote}
-                  toast={toast}
-                />
-              ))}
-              {sessions.length === 0 && (
+              {tab === 'projects' && !curCollection &&
+                sessions.map((s) => (
+                  <SessionItem
+                    key={s.id}
+                    proj={curProj}
+                    session={s}
+                    active={s.id === curSession}
+                    onSelect={selectSession}
+                    onDelete={deleteSession}
+                    onArchive={archiveSessionLocal}
+                    onNoteSaved={updateNote}
+                    onAddToCollection={(id) => setCollectionModal({ proj: curProj, id })}
+                    toast={toast}
+                  />
+                ))}
+
+              {tab === 'projects' && curCollection &&
+                collectionItems.map((it) => (
+                  <SessionItem key={`${it.proj}/${it.id}`} {...flatItemProps(it)} orphan={it.orphan} />
+                ))}
+              {tab === 'projects' && curCollection && collectionItems.length === 0 && (
+                <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-dim)' }}>
+                  该合集暂无会话（在会话列表项上点 ➕ 加入）
+                </div>
+              )}
+
+              {tab !== 'projects' &&
+                viewItems.map((it) => (
+                  <SessionItem key={`${it.proj}/${it.id}`} {...flatItemProps(it)} />
+                ))}
+              {tab !== 'projects' && viewLoaded && viewItems.length === 0 && (
+                <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-dim)' }}>
+                  暂无符合条件的会话
+                </div>
+              )}
+
+              {tab === 'projects' && !curCollection && sessions.length === 0 && (
                 <div style={{ padding: 30, textAlign: 'center', color: 'var(--text-dim)' }}>
                   该项目暂无 session
                 </div>
@@ -244,10 +557,24 @@ export default function App() {
               setCurSession(null);
               loadProjects();
             }}
+            onArchived={() => {
+              setCurSession(null);
+              loadProjects();
+            }}
             onForked={loadProjects}
             toast={toast}
           />
         </div>
+      )}
+
+      {collectionModal && (
+        <CollectionModal
+          proj={collectionModal.proj}
+          id={collectionModal.id}
+          onClose={() => setCollectionModal(null)}
+          onDone={onCollectionSaved}
+          toast={toast}
+        />
       )}
 
       {toastMsg && <div className={`toast ${toastMsg.isErr ? 'err' : ''}`}>{toastMsg.msg}</div>}

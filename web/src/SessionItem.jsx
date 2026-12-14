@@ -1,8 +1,20 @@
-// session 列表项：标题 + 备注（可编辑）+ 元信息 + 删除按钮
+// session 列表项：标题 + 备注（可编辑）+ 元信息 + 备注删除/归档/合集按钮
 import { useEffect, useRef, useState } from 'react';
 import { api, fmtSize, fmtTime } from './api';
 
-export default function SessionItem({ proj, session: s, active, onSelect, onDelete, onNoteSaved, toast }) {
+export default function SessionItem({
+  proj,
+  session: s,
+  active,
+  onSelect,
+  onDelete,
+  onArchive,
+  onNoteSaved,
+  onAddToCollection,
+  toast,
+  showProj = false,
+  orphan = false,
+}) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(s.note || '');
   const inputRef = useRef(null);
@@ -36,7 +48,12 @@ export default function SessionItem({ proj, session: s, active, onSelect, onDele
   return (
     <div className={`session-item ${active ? 'active' : ''}`} onClick={() => onSelect(s.id)}>
       <div className="si-main">
-        <div className="title">{s.title}</div>
+        <div className="title">
+          {orphan && <span title="会话文件已不在活跃区" style={{ marginRight: 4 }}>⚠️</span>}
+          {s.title}
+        </div>
+
+        {showProj && s.displayPath && <div className="proj-path">{s.displayPath}</div>}
 
         {editing ? (
           <input
@@ -62,33 +79,55 @@ export default function SessionItem({ proj, session: s, active, onSelect, onDele
           </div>
         ) : null}
 
-        {s.firstUserMessage && <div className="preview">{s.firstUserMessage}</div>}
+        {!orphan && s.firstUserMessage && <div className="preview">{s.firstUserMessage}</div>}
         <div className="meta">
-          <span className="badge">💬 {s.messageCount}</span>
-          <span className="badge">{fmtSize(s.sizeBytes)}</span>
+          <span className="badge">💬 {s.messageCount ?? '—'}</span>
+          <span className="badge">{fmtSize(s.sizeBytes ?? 0)}</span>
           <span>{fmtTime(s.lastActive)}</span>
         </div>
       </div>
 
-      <div className="si-actions">
-        <button
-          className="icon-btn"
-          title={s.note ? '编辑备注' : '添加备注'}
-          onClick={startEdit}
-        >
-          📝
-        </button>
-        <button
-          className="icon-btn danger"
-          title="删除（移入回收站）"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete(s.id);
-          }}
-        >
-          🗑
-        </button>
-      </div>
+      {!orphan && (
+        <div className="si-actions">
+          <button
+            className="icon-btn"
+            title={s.note ? '编辑备注' : '添加备注'}
+            onClick={startEdit}
+          >
+            📝
+          </button>
+          <button
+            className="icon-btn"
+            title="加入/管理合集"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAddToCollection?.(s.id);
+            }}
+          >
+            ➕
+          </button>
+          <button
+            className="icon-btn"
+            title="归档（移出主列表，可恢复）"
+            onClick={(e) => {
+              e.stopPropagation();
+              onArchive?.(s.id);
+            }}
+          >
+            📦
+          </button>
+          <button
+            className="icon-btn danger"
+            title="删除（移入回收站）"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(s.id);
+            }}
+          >
+            🗑
+          </button>
+        </div>
+      )}
     </div>
   );
 }
